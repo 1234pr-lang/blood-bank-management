@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blood Bank</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f1f5f8;--panel:#fff;--ink:#142033;--mute:#5b6b7f;--line:#dce3ea;--red:#b0132b;--red-soft:#fbe9ec;--ok:#1e7b5a;--warn:#a96a0c;
+font-family:Manrope,system-ui,sans-serif;color:var(--ink)}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1722;--panel:#18222f;--ink:#e8eef5;--mute:#93a3b6;--line:#2a3646;--red:#ff6b7f;--red-soft:#3a1d25;--ok:#4cc79a;--warn:#e5a443}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);display:flex;min-height:100vh;line-height:1.5}
+nav{width:250px;background:var(--panel);border-right:1px solid var(--line);padding:24px 16px;display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{font-size:22px;font-weight:800;padding:0 10px 18px}
+.brand b{color:var(--red)}
+nav h4{margin:16px 10px 6px;font-size:13px;font-weight:600;color:var(--mute)}
+nav button{all:unset;cursor:pointer;padding:9px 10px;border-radius:8px;font-weight:600;font-size:15px}
+nav button:hover{background:var(--bg)}
+nav button.on{background:var(--red-soft);color:var(--red)}
+nav button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.sp{flex:1}
+main{flex:1;padding:36px clamp(18px,4vw,56px);max-width:1100px}
+h1{font-size:30px;font-weight:800;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 24px;max-width:60ch}
+h2{font-size:17px;margin:28px 0 10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+form.card{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;max-width:760px}
+label{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600}
+input,select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.btn{font:inherit;font-weight:700;border:0;border-radius:8px;padding:10px 18px;background:var(--red);color:#fff;cursor:pointer;align-self:end}
+.btn.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:6px 12px;font-size:13px}
+.btn.ghost.bad{color:var(--red)}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:600}
+tr:last-child td{border-bottom:0}
+.empty{color:var(--mute);padding:14px}
+.bags{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:14px}
+.bag{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;text-align:center}
+.bag.low{border-color:var(--red)}
+.tube{height:110px;width:56px;margin:0 auto 10px;border:2px solid var(--line);border-radius:10px 10px 18px 18px;display:flex;align-items:flex-end;overflow:hidden}
+.bag.low .tube{border-color:var(--red)}
+.fill{width:100%;background:var(--red);transition:height .5s}
+.bag strong{font-size:20px;display:block}
+.bag span{font-size:13px;color:var(--mute)}
+.bag.low span{color:var(--red);font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:8px}
+.stats .card strong{font-size:26px;display:block}
+.stats .card span{color:var(--mute);font-size:14px}
+.note{background:var(--red-soft);color:var(--red);padding:10px 14px;border-radius:8px;margin-bottom:14px;font-weight:600}
+.tag{padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700;background:var(--bg)}
+.tag.Pending{color:var(--warn)}.tag.Fulfilled,.tag.Available{color:var(--ok)}.tag.Rejected,.tag.Expired{color:var(--red)}
+#toast{position:fixed;bottom:22px;right:22px;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .25s;max-width:340px}
+#toast.show{opacity:1}#toast.err{background:var(--red);color:#fff}
+@media(max-width:760px){body{flex-direction:column}nav{width:100%;height:auto;position:static;flex-direction:row;flex-wrap:wrap;padding:12px}nav h4,.brand{width:100%;margin:4px 10px;padding:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<nav id="nav" aria-label="Main"></nav>
+<main id="main"></main>
+<div id="toast" role="status"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let me = {groups: [], admin: null}, view = 'donor';
+const MODE = 'admin';
+
+async function api(path, method = 'GET', body) {
+  const r = await fetch('/api/' + path, {method, headers: {'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && me.admin) { me.admin = null; go('login'); }
+  if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+  return d;
+}
+function toast(msg, bad) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'show' + (bad ? ' err' : '');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = '', 4000);
+}
+const cell = v => v && v.html !== undefined ? v.html
+  : ['Pending','Fulfilled','Rejected','Available','Expired','Used'].includes(v) ? `<span class="tag ${v}">${v}</span>` : esc(v ?? '–');
+const table = (cols, rows) => !rows.length ? '<p class="empty">Nothing here yet.</p>'
+  : `<div class="wrap"><table><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${
+    rows.map(r => `<tr>${r.map(c => `<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const sections = d => (d.note ? `<div class="note">${esc(d.note)}</div>` : '') +
+  d.sections.map(s => `<h2>${esc(s.title)}</h2>` + table(s.cols, s.rows)).join('');
+const opts = (list, blank) => (blank ? `<option value="">${blank}</option>` : '') + list.map(o => `<option>${o}</option>`).join('');
+const head = (t, s) => `<h1>${t}</h1><p class="sub">${s}</p>`;
+
+function form(fields, label) {
+  return `<form class="card" id="f">${fields.map(([n, l, type, extra]) => `<label>${l}${
+    type === 'select' ? `<select name="${n}">${extra}</select>` : `<input name="${n}" type="${type}" ${extra || ''}>`}</label>`).join('')
+  }<button class="btn">${label}</button></form>`;
+}
+function submit(path, ok) {
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const d = await api(path, 'POST', Object.fromEntries(new FormData(e.target)));
+      toast(d.message || 'Saved.'); e.target.reset(); if (ok) ok();
+    } catch (err) { toast(err.message, true); }
+  };
+}
+async function act(path, method) {
+  try { toast((await api(path, method)).message); go(view); } catch (e) { toast(e.message, true); }
+}
+window.act = act;
+
+const V = {
+  donor: {t: 'Register as a donor', admin: false, async r(m) {
+    m.innerHTML = head('Register as a donor', 'Add your details so the blood bank can reach you when your group is needed.') +
+      form([['name','Full name','text'],['blood_group','Blood group','select',opts(me.groups,'Choose')],['phone','Phone number','tel'],['address','Address','text'],['password','Choose a password (6+ characters)','password']], 'Register');
+    submit('donors'); }},
+  patient: {t: 'Register patient', admin: true, async r(m) {
+    m.innerHTML = head('Register a patient or hospital', 'Each one gets an ID. Use that ID when entering a blood request for them.') +
+      form([['kind','Registering as','select',opts(['Patient','Hospital'])],['name','Name','text'],['blood_group','Blood group (patients)','select',opts(me.groups,'Not needed')],['phone','Phone number','tel'],['address','Address','text']], 'Register');
+    submit('patients'); }},
+  find: {t: 'Find donors', admin: true, async r(m) {
+    m.innerHTML = head('Find donors', 'Look up registered donors by blood group.') +
+      `<form class="card" id="f"><label>Blood group<select name="bg">${opts(me.groups)}</select></label><button class="btn">Search</button></form><div id="out" style="margin-top:18px"></div>`;
+    $('#f').onsubmit = async e => { e.preventDefault();
+      try { const d = await api('donors/search?bg=' + encodeURIComponent(new FormData(e.target).get('bg')));
+        $('#out').innerHTML = d.rows.length ? table(d.cols, d.rows) : '<p class="empty">No donors registered for this group yet.</p>';
+      } catch (err) { toast(err.message, true); } }; }},
+  request: {t: 'New blood request', admin: true, async r(m) {
+    m.innerHTML = head('New blood request', 'Enter a request for a registered patient or hospital. It appears under Requests as Pending.') +
+      form([['patient_id','Patient or hospital ID','number','min=1'],['blood_group','Blood group needed','select',opts(me.groups,'Choose')],['units','Units (1-20)','number','min=1 max=20 value=1']], 'Send request');
+    submit('requests'); }},
+
+  dashboard: {t: 'Dashboard', admin: true, async r(m) {
+    const d = await api('dashboard');
+    m.innerHTML = head('Blood inventory', 'Usable units on the shelf right now. Groups under the stock minimum are outlined.') +
+      `<div class="bags">${me.groups.map(g => { const u = d.stock[g], low = u < me.threshold;
+        return `<div class="bag ${low ? 'low' : ''}"><div class="tube"><div class="fill" style="height:${Math.min(u / 20, 1) * 100}%"></div></div><strong>${g}</strong><span>${u} unit${u == 1 ? '' : 's'}${low ? ' · low' : ''}</span></div>`; }).join('')}</div>
+      <h2>Today</h2><div class="stats">
+      <div class="card"><strong>${d.pending}</strong><span>Pending requests</span></div>
+      <div class="card"><strong>${d.low.length}</strong><span>Groups low on stock${d.low.length ? ': ' + d.low.join(', ') : ''}</span></div>
+      <div class="card"><strong>${d.expiring}</strong><span>Batches expiring this week</span></div>
+      <div class="card"><strong>${d.donors}</strong><span>Registered donors</span></div></div>`; }},
+  donations: {t: 'Donations', admin: true, async r(m) {
+    m.innerHTML = head('Donations', 'Record a donation. Stock and expiry dates update automatically; donors can give again after 90 days.') +
+      form([['donor_id','Donor ID','number','min=1'],['units','Units collected (1-2)','number','min=1 max=2 value=1']], 'Record donation') + '<div id="out"></div>';
+    submit('donations', load); load();
+    async function load() { $('#out').innerHTML = sections(await api('donations')); } }},
+  requests: {t: 'Requests', admin: true, async r(m) {
+    const d = await api('requests');
+    const rows = d.rows.map(r => r[6] === 'Pending' ? [...r.slice(0, 6), r[6]].concat([{html:
+      `<button class="btn ghost" onclick="act('requests/${r[0]}/fulfill','POST')">Fulfill</button> <button class="btn ghost bad" onclick="act('requests/${r[0]}/reject','POST')">Reject</button>`}]) : [...r, '']);
+    m.innerHTML = head('Blood requests', 'Fulfilling a request uses the batches that expire soonest first.') + table([...d.cols, ''], rows); }},
+  expiry: {t: 'Expiry', admin: true, async r(m) { m.innerHTML = head('Expiry monitoring', 'Batches close to their expiry date, and units already lost.') + sections(await api('expiry')); }},
+  analysis: {t: 'Analysis', admin: true, async r(m) { m.innerHTML = head('Data analysis', 'How blood moves through the bank.') + sections(await api('analysis')); }},
+  prediction: {t: 'Demand forecast', admin: true, async r(m) { m.innerHTML = head('Demand forecast', 'Next month\'s expected demand per group, compared with current stock.') + sections(await api('prediction')); }},
+  people: {t: 'Donors and patients', admin: true, async r(m) { m.innerHTML = head('Donors and patients', 'Everyone registered with the blood bank.') + sections(await api('people')); }},
+  admins: {t: 'Admins', admin: true, async r(m) {
+    const d = await api('admins');
+    m.innerHTML = head('Admin accounts', 'People who can manage stock and requests.') +
+      form([['username','Username','text'],['password','Password (6+ characters)','password']], 'Add admin') +
+      '<h2>Current admins</h2>' + table(['Username','Created',''], d.rows.map(r => [...r, {html: r[0] === me.admin ? 'You' :
+        `<button class="btn ghost bad" onclick="act('admins/${encodeURIComponent(r[0])}','DELETE')">Delete</button>`}]));
+    submit('admins', () => go('admins')); }},
+  hospitals: {t: 'Hospitals', admin: true, async r(m) {
+    const d = await api('hospitals');
+    m.innerHTML = head('Hospitals', 'Donors see the hospitals within their travel range, measured from the coordinates saved here.') +
+      form([['name','Hospital name','text'],['address','Address','text'],['lat','Latitude','number','step=any'],['lng','Longitude','number','step=any']], 'Add hospital') +
+      '<h2>Registered hospitals</h2>' + table(d.cols, d.rows);
+    $('#f').insertAdjacentHTML('beforeend', '<button type="button" class="btn ghost" id="loc">Use my location</button>');
+    $('#loc').onclick = () => navigator.geolocation.getCurrentPosition(p => { const f = $('#f'); f.lat.value = p.coords.latitude.toFixed(6); f.lng.value = p.coords.longitude.toFixed(6); },
+      () => toast('Could not read your location.', true));
+    submit('hospitals', () => go('hospitals')); }},
+  alerts: {t: 'Emergency alerts', admin: true, async r(m) {
+    const [h, a] = await Promise.all([api('hospitals'), api('alerts')]);
+    m.innerHTML = head('Emergency alerts', 'Sends an SMS to every available donor with the blood group. Donors accept in their portal and you can follow them live.') +
+      (h.rows.length ? form([['hospital_id','Hospital','select', h.rows.map(r => `<option value="${r[0]}">${esc(r[1])}</option>`).join('')],
+        ['blood_group','Blood group needed','select',opts(me.groups,'Choose')],['units','Units needed','number','min=1 max=50 value=1'],['note','Note (optional)','text']], 'Send alert')
+        : '<p class="note">Add a hospital first (Hospitals page).</p>') + '<h2>Recent alerts</h2>' +
+      table([...a.cols, ''], a.rows.map(r => [...r.slice(0, 4), r[4].replace('T', ' '), r[5], r[6], r[7],
+        {html: `<button class="btn ghost" onclick="track(${r[0]})">Track</button>` + (r[5] === 'Open' ? ` <button class="btn ghost bad" onclick="act('alerts/${r[0]}/close','POST')">Close</button>` : '')}]));
+    if (h.rows.length) submit('alerts', () => go('alerts')); }},
+  track: {t: 'Live tracking', admin: true, async r(m) {
+    const load = async () => { const d = await api('alerts/' + window.alertId);
+      m.innerHTML = head('Live tracking', esc(d.title)) + '<p class="muted">Refreshes every 5 seconds. Distance is in a straight line.</p>' +
+        table(d.cols, d.rows.map(r => [...r.slice(0, 5), {html: r[5] ? `<a href="${r[5]}" target="_blank" rel="noopener">View on map</a>` : '–'}])) +
+        '<p><button class="btn ghost" onclick="go(\'alerts\')">Back to alerts</button></p>'; };
+    await load(); window.poll = setInterval(() => load().catch(() => {}), 5000); }},
+  login: {t: 'Admin login', admin: false, async r(m) {
+    const setup = me.needs_setup;
+    m.innerHTML = head(setup ? 'Create the first admin' : 'Admin login', setup ? 'No admin exists yet. This account will manage the blood bank.' : 'Sign in to manage stock, donations and requests.') +
+      form([['username','Username','text','autocomplete=username'],['password','Password','password','autocomplete=current-password']], setup ? 'Create admin' : 'Sign in');
+    $('#f').onsubmit = async e => { e.preventDefault();
+      try { await api(setup ? 'setup' : 'login', 'POST', Object.fromEntries(new FormData(e.target)));
+        me = await api('me'); toast('Signed in.'); go('dashboard');
+      } catch (err) { toast(err.message, true); } }; }}
+};
+
+function nav() {
+  const item = k => `<button class="${k === view || (k === 'alerts' && view === 'track') ? 'on' : ''}" onclick="go('${k}')">${V[k].t}</button>`;
+  const group = (title, keys) => `<h4>${title}</h4>` + keys.map(item).join('');
+  const home = '<a href="/" style="padding:9px 10px;font-weight:600;color:var(--ink);text-decoration:none;border-radius:8px">Back to welcome page</a>';
+  $('#nav').innerHTML = '<div class="brand">Blood<b>Bank</b> <span style="font-size:13px;font-weight:600;color:var(--mute)">Admin</span></div>' + (me.admin
+    ? group('Overview', ['dashboard']) + group('Emergency', ['alerts', 'hospitals']) + group('Blood stock', ['donations', 'requests', 'expiry'])
+      + group('People', ['patient', 'request', 'find', 'people']) + group('Insights', ['analysis', 'prediction']) + group('Account', ['admins'])
+      + `<div class="sp"></div><button onclick="logout()">Sign out (${esc(me.admin)})</button>` + home
+    : item('login') + '<div class="sp"></div>' + home);
+}
+window.track = id => { window.alertId = id; go('track'); };
+async function go(k) {
+  if (V[k].admin && !me.admin) k = 'login';
+  clearInterval(window.poll); view = k; nav();
+  try { await V[k].r($('#main')); } catch (e) { $('#main').innerHTML = `<p class="note">${esc(e.message)}</p>`; }
+}
+window.go = go;
+window.logout = async () => { await api('logout', 'POST'); me = await api('me'); go(MODE === 'admin' ? 'login' : 'donor'); };
+(async () => {
+  try { me = await api('me'); go(MODE === 'admin' ? (me.admin ? 'dashboard' : 'login') : 'donor'); }
+  catch (e) {
+    $('#main').innerHTML = head('Can\'t reach the Blood Bank server',
+      location.protocol === 'file:'
+        ? 'This page was opened as a file. Start the server with <b>python app.py</b>, then open <b>http://127.0.0.1:5000</b> in your browser.'
+        : 'The server is not responding. Check that <b>python app.py</b> is still running and that MySQL is started.') +
+      `<p class="note">${esc(e.message)}</p>`;
+  }
+})();
+</script>
+</body>
+</html>
+

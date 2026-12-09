@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome | Blood Bank</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f1f5f8;--panel:#fff;--ink:#142033;--mute:#5b6b7f;--line:#dce3ea;--red:#b0132b;--red-soft:#fbe9ec;
+font-family:Manrope,system-ui,sans-serif;color:var(--ink)}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1722;--panel:#18222f;--ink:#e8eef5;--mute:#93a3b6;--line:#2a3646;--red:#ff6b7f;--red-soft:#3a1d25}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);padding:24px;line-height:1.5}
+main{width:100%;max-width:460px;text-align:center}
+.brand{font-size:40px;font-weight:800;margin:0}.brand b{color:var(--red)}
+p{color:var(--mute);margin:8px 0 32px}
+a{display:block;padding:16px 20px;margin-bottom:12px;border-radius:12px;font-weight:700;font-size:17px;text-decoration:none;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+a.main{background:var(--red);border-color:var(--red);color:#fff}
+a:hover{border-color:var(--red)}
+a:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+small{display:block;font-weight:400;font-size:13px;opacity:.8;margin-top:2px}
+</style>
+</head>
+<body>
+<main>
+  <h1 class="brand">Blood<b>Bank</b></h1>
+  <p>Connecting blood donors with hospitals in an emergency.</p>
+  <a class="main" href="/signup">Sign up as donor<small>New here? Create a donor account</small></a>
+  <a href="/donor">Login as donor<small>See emergency requests and choose your hospitals</small></a>
+  <a href="/admin">Login as admin<small>Manage stock, requests and emergency alerts</small></a>
+</main>
+</body>
+</html>

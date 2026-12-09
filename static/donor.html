@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Donor | Blood Bank</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f1f5f8;--panel:#fff;--ink:#142033;--mute:#5b6b7f;--line:#dce3ea;--red:#b0132b;--red-soft:#fbe9ec;--ok:#1e7b5a;
+font-family:Manrope,system-ui,sans-serif;color:var(--ink)}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1722;--panel:#18222f;--ink:#e8eef5;--mute:#93a3b6;--line:#2a3646;--red:#ff6b7f;--red-soft:#3a1d25;--ok:#4cc79a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);line-height:1.5}
+main{max-width:720px;margin:0 auto;padding:28px 18px 60px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}
+.brand{font-size:22px;font-weight:800}.brand b{color:var(--red)}
+h1{font-size:26px;font-weight:800;margin:0 0 4px}
+h2{font-size:17px;margin:28px 0 10px}
+.sub{color:var(--mute);margin:0 0 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:12px}
+.card.urgent{border:2px solid var(--red)}
+.card h3{margin:0 0 4px;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+label{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600}
+label.row{flex-direction:row;align-items:center;gap:10px;font-weight:600;padding:6px 0}label.row input{width:18px;height:18px;flex:none}select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.btn{font:inherit;font-weight:700;border:0;border-radius:8px;padding:10px 16px;background:var(--red);color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.muted{color:var(--mute);font-size:14px}.ok{color:var(--ok);font-weight:700}
+.tag{background:var(--red-soft);color:var(--red);padding:2px 10px;border-radius:99px;font-weight:700;font-size:13px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .25s;max-width:92vw}
+#toast.show{opacity:1}#toast.err{background:var(--red);color:#fff}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="toast" role="status"></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const GROUPS = ['A+','A-','B+','B-','O+','O-','AB+','AB-'];
+let me = null, watchId = null, lastSent = 0, poll = null, activeIds = [];
+
+async function api(path, method = 'GET', body) {
+  const r = await fetch('/api/' + path, {method, headers: {'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || 'Something went wrong.'), {status: r.status});
+  return d;
+}
+function toast(msg, bad) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'show' + (bad ? ' err' : '');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = '', 4500);
+}
+const pageTop = '<header><div class="brand">Blood<b>Bank</b></div><a href="/">Home</a></header>';
+
+function loginScreen() {
+  stopWatch(); clearInterval(poll); history.replaceState(null, '', '/donor');
+  $('#app').innerHTML = pageTop + `<h1>Donor login</h1><p class="sub">Log in with your phone number and password. Imported donors: the password you type on your first login becomes your password (6+ characters).</p>
+    <form class="card" id="lf"><div class="grid"><label>Phone number<input name="phone" type="tel" autocomplete="username"></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password"></label></div>
+    <div class="btns"><button class="btn">Log in</button></div></form>
+    <p class="muted">New donor? <a href="/signup">Sign up</a></p>`;
+  $('#lf').onsubmit = async e => { e.preventDefault();
+    try { await api('donor/login', 'POST', Object.fromEntries(new FormData(e.target))); start(); }
+    catch (err) { toast(err.message, true); } };
+}
+
+function signupScreen() {
+  stopWatch(); clearInterval(poll); history.replaceState(null, '', '/signup');
+  $('#app').innerHTML = pageTop + `<h1>Sign up as a donor</h1><p class="sub">Create your account. After signing up you choose which hospitals you are available for.</p>
+    <form class="card" id="sf"><div class="grid"><label>Full name<input name="name"></label>
+    <label>Blood group<select name="blood_group"><option value="">Choose</option>${GROUPS.map(g => `<option>${g}</option>`).join('')}</select></label>
+    <label>Phone number<input name="phone" type="tel" autocomplete="username"></label>
+    <label>Address<input name="address"></label>
+    <label>Password (6+ characters)<input name="password" type="password" autocomplete="new-password"></label></div>
+    <div class="btns"><button class="btn">Create account</button></div></form>
+    <p class="muted">Already registered? <a href="/donor">Log in</a></p>`;
+  $('#sf').onsubmit = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+    try { await api('donors', 'POST', f); await api('donor/login', 'POST', {phone: f.phone, password: f.password}); toast('Welcome! Now choose your hospitals.'); start(); }
+    catch (err) { toast(err.message, true); } };
+}
+
+function shell() {
+  $('#app').innerHTML = `<header><div class="brand">Blood<b>Bank</b></div><button class="btn ghost" id="out">Log out</button></header>
+    <h1 id="hi"></h1><p class="sub">Emergency requests from the hospitals you chose show up here and are sent by SMS.</p>
+    <h2>Emergency requests</h2><div id="alerts"></div>
+    <h2>My availability</h2>
+    <form class="card" id="pf">
+      <label class="row"><input name="available" type="checkbox"> I am available to donate</label>
+      <h3 style="margin:16px 0 4px;font-size:16px">Hospitals I can go to</h3>
+      <p class="muted" style="margin:0 0 8px">Tick the hospitals you are willing to help. You only get alerts from these.</p>
+      <div id="hlist"></div>
+      <h3 style="margin:16px 0 4px;font-size:16px">My location (optional)</h3>
+      <p class="muted" style="margin:0 0 8px">Shows how far each hospital is from you.</p>
+      <div class="grid"><label>Latitude<input name="lat" type="number" step="any"></label><label>Longitude<input name="lng" type="number" step="any"></label></div>
+      <div class="btns"><button type="button" class="btn ghost" id="geo">Use my current location</button><button class="btn">Save</button></div></form>`;
+  $('#out').onclick = async () => { await api('donor/logout', 'POST'); me = null; loginScreen(); };
+  $('#geo').onclick = () => navigator.geolocation
+    ? navigator.geolocation.getCurrentPosition(p => { const f = $('#pf'); f.lat.value = p.coords.latitude.toFixed(6); f.lng.value = p.coords.longitude.toFixed(6); toast('Location filled. Press Save.'); },
+        () => toast('Could not get your location. Allow location access in the browser.', true))
+    : toast('This browser has no location support.', true);
+  $('#pf').onsubmit = async e => { e.preventDefault(); const f = e.target;
+    const ids = [...f.querySelectorAll('input[name=h]:checked')].map(i => i.value);
+    try { toast((await api('donor/profile', 'POST', {lat: f.lat.value, lng: f.lng.value, available: f.available.checked, hospital_ids: ids})).message); refresh(true); }
+    catch (err) { toast(err.message, true); } };
+}
+
+function fillProfile() {
+  const f = $('#pf'); f.lat.value = me.lat ?? ''; f.lng.value = me.lng ?? ''; f.available.checked = me.available;
+  $('#hlist').innerHTML = me.hospitals.length ? me.hospitals.map(h =>
+    `<label class="row"><input type="checkbox" name="h" value="${h.id}" ${h.chosen ? 'checked' : ''}><span>${esc(h.name)} <span class="muted">${h.km != null ? '· ' + h.km + ' km from you' : ''}</span><br><span class="muted" style="font-weight:400">${esc(h.address)}</span></span></label>`).join('')
+    : '<p class="muted">No hospitals have been added yet. The blood bank admin adds them.</p>';
+}
+
+function paint() {
+  $('#hi').innerHTML = `Hello, ${esc(me.name)} <span class="tag">${esc(me.group)}</span>`;
+  const none = !me.hospitals.some(h => h.chosen)
+    ? 'Choose at least one hospital below to start getting alerts.' : !me.available ? 'You are marked unavailable, so you will not get alerts.' : 'No open emergencies right now.';
+  $('#alerts').innerHTML = me.alerts.length ? me.alerts.map(a => {
+    const dir = `https://www.google.com/maps/dir/?api=1&destination=${a.lat},${a.lng}`;
+    const d = a.km != null ? ` · ${a.km} km from you` : '';
+    const action = a.status === 'Accepted'
+      ? `<p class="ok">You accepted. Your live location is shared with the hospital.</p><div class="btns"><a class="btn" target="_blank" rel="noopener" href="${dir}">Get directions</a><button class="btn ghost" onclick="arrived(${a.id})">I have arrived</button></div>`
+      : a.status === 'Arrived' ? '<p class="ok">You arrived. Thank you!</p>'
+      : me.next_eligible ? `<p class="muted">You donated recently. You can help again from ${esc(me.next_eligible)}.</p>`
+      : me.alerts.some(x => x.status === 'Accepted') ? '<p class="muted">You already accepted another emergency. Mark it as arrived first.</p>'
+      : `<div class="btns"><button class="btn" onclick="accept(${a.id})">Accept and go</button></div>`;
+    return `<div class="card urgent"><h3>${a.units} unit(s) of ${esc(me.group)} needed</h3><div>${esc(a.hospital)}</div>
+      <div class="muted">${esc(a.address)}${d}</div>${a.note ? `<p>${esc(a.note)}</p>` : ''}${action}</div>`;
+  }).join('') : `<p class="muted">${none}</p>`;
+  const active = me.alerts.filter(a => a.status === 'Accepted').map(a => a.id);
+  active.length ? startWatch(active) : stopWatch();
+}
+
+async function refresh(first) {
+  try { me = await api('donor/me'); if (!$('#hi')) { shell(); first = true; } paint(); if (first === true) fillProfile(); }
+  catch (e) { if (e.status === 401) loginScreen(); else toast(e.message, true); }
+}
+async function accept(id) { try { toast((await api('donor/accept/' + id, 'POST')).message); refresh(); } catch (e) { toast(e.message, true); } }
+async function arrived(id) { try { toast((await api('donor/arrived/' + id, 'POST')).message); refresh(); } catch (e) { toast(e.message, true); } }
+
+function startWatch(ids) {
+  activeIds = ids;
+  if (watchId !== null || !navigator.geolocation) return;
+  watchId = navigator.geolocation.watchPosition(p => {
+    if (Date.now() - lastSent < 5000) return; lastSent = Date.now();
+    activeIds.forEach(id => api('donor/location', 'POST', {alert_id: id, lat: p.coords.latitude, lng: p.coords.longitude}).catch(() => {}));
+  }, () => toast('Location sharing blocked. Allow location access so the hospital can track you.', true), {enableHighAccuracy: true});
+}
+function stopWatch() { if (watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null; }
+
+function start() { refresh(true); clearInterval(poll); poll = setInterval(() => refresh(), 10000); }
+const signup = location.pathname === '/signup';
+api('donor/me').then(start).catch(() => signup ? signupScreen() : loginScreen());
+</script>
+</body>
+</html>

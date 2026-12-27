@@ -1,8 +1,3 @@
-"""
-Blood Bank web app: run `python app.py`, then open http://127.0.0.1:5000
-Reuses the database logic in main.py (schema, FIFO stock, forecasting, hashing).
-Install once:  pip install flask mysql-connector-python
-"""
 import base64
 import math
 import os

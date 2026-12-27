@@ -8,8 +8,6 @@ Modules:
   * Blood Donation Management * Data Analysis
   * Blood Inventory           * Demand Prediction
 
-Set DB_PASSWORD (and optionally DB_HOST / DB_USER) as environment variables
-instead of hard-coding credentials.
 """
 
 import os

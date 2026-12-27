@@ -25,7 +25,7 @@ import mysql.connector
 # ----------------------------------------------------------------------------
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_USER = os.getenv("DB_USER", "root")
-DB_PASSWORD = os.getenv("DB_PASSWORD", "NewPassword@123")
+DB_PASSWORD = os.getenv("DB_PASSWORD", "Your_password")
 DB_NAME = "BloodBank"
 
 BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"]
